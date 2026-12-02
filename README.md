@@ -118,6 +118,13 @@ uv venv --clear --python 3.10 .venv
 uv sync --locked --all-extras --dev
 ```
 
+`uv run pytest`가 `uv trampoline failed to canonicalize script path`로 실패하면
+`.venv\Scripts`의 실행 파일이 오래된 것입니다. 패키지를 다시 설치해 새로 만듭니다.
+
+```powershell
+uv sync --locked --all-extras --dev --reinstall
+```
+
 테스트는 Qt 창을 띄우지 않도록 다음 환경 변수를 사용합니다.
 
 ```powershell
