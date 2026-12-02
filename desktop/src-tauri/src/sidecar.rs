@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -179,7 +179,7 @@ fn spawn_development_sidecar() -> Result<SpawnedSidecar, String> {
     Ok((child, stdin, stdout, stderr))
 }
 
-fn development_python(root: &PathBuf) -> Option<PathBuf> {
+fn development_python(root: &Path) -> Option<PathBuf> {
     let candidates = [
         root.join(".venv/Scripts/python.exe"),
         root.join(".venv/bin/python"),
