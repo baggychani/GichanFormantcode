@@ -238,6 +238,12 @@ $RECYCLE.BIN/
 .idea/
 .vscode/
 
+# Personal AI agent settings stay local; shared rules belong in AGENTS.md.
+.agents/
+.codex/
+.cursor/
+skills-lock.json
+
 # GichanFormant specific
 logs/
 compile_*.txt
