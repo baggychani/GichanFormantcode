@@ -28,6 +28,8 @@ Two thin orchestrators remain after the interactive-plot / main-window split:
 | Preview render / schedule | `interactivePlot/usePlotRender.ts` |
 | Plot runtime / navigation | `interactivePlot/usePlotWindowSession.ts`, `usePlotNavigation.ts` |
 | Plot save / export actions | `interactivePlot/usePlotWindowActions.ts` |
+| Plot keyboard shortcuts | `interactivePlot/usePlotShortcuts.ts`, `ShortcutHelpDialog.tsx` |
+| Plot theme follow | `interactivePlot/usePlotTheme.ts` (rules in `src/theme.ts`) |
 | Batch export session | `interactivePlot/useBatchExportSession.ts`, `BatchExportDialog.tsx` |
 | Plot shell layout | `interactivePlot/PlotWindowHeader.tsx`, `PlotControlRail.tsx`, `PlotInspector.tsx`, `PlotWindowOverlays.tsx` |
 | Canvas overlays / pointers | `interactivePlot/PlotStage.tsx`, `plotGeometry.ts` |
@@ -36,7 +38,7 @@ Two thin orchestrators remain after the interactive-plot / main-window split:
 | Main file sidebar | `mainWorkspace/SourceSidebar.tsx` |
 | Main preview | `mainWorkspace/PreviewStage.tsx` |
 | Main analysis settings | `mainWorkspace/AnalysisSettingsPanel.tsx` |
-| Main runtime / theme | `mainWorkspace/useMainWorkspaceSession.ts`, `useThemePreference.ts` |
+| Main runtime / theme | `mainWorkspace/useMainWorkspaceSession.ts`, `useThemePreference.ts` (rules in `src/theme.ts`) |
 | Main file / project actions | `mainWorkspace/useWorkspaceActions.ts` |
 
 ### Hard constraints

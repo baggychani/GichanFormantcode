@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { emit } from "@tauri-apps/api/event";
+import {
+  THEME_EVENT,
+  THEME_STORAGE_KEY,
+  type Theme,
+  applyTheme,
+  readSavedTheme,
+  resolveTheme,
+} from "../../theme";
 
-export type Theme = "dark" | "light";
+export type { Theme };
 
 function initialTheme(): Theme {
-  const saved = window.localStorage.getItem("gichanformant-theme");
-  const theme = saved === "dark" || saved === "light"
-    ? saved
-    : window.matchMedia("(prefers-color-scheme: light)").matches
-      ? "light"
-      : "dark";
-  document.documentElement.dataset.theme = theme;
-  document.documentElement.style.colorScheme = theme;
+  const theme = resolveTheme();
+  applyTheme(theme);
   return theme;
 }
 
@@ -21,7 +23,7 @@ export function useThemePreference() {
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const syncSystemTheme = (event: MediaQueryListEvent) => {
-      if (window.localStorage.getItem("gichanformant-theme")) return;
+      if (readSavedTheme()) return;
       setTheme(event.matches ? "dark" : "light");
     };
     media.addEventListener?.("change", syncSystemTheme);
@@ -29,17 +31,16 @@ export function useThemePreference() {
   }, []);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.style.colorScheme = theme;
+    applyTheme(theme);
     // Only an explicit toggle persists a preference. OS changes continue to
     // apply until the user chooses a theme in the app.
-    void emit("gichan-theme", theme);
+    void emit(THEME_EVENT, theme);
   }, [theme]);
 
   const toggleThemePreference = useCallback(() => {
     setTheme((current) => {
       const next: Theme = current === "dark" ? "light" : "dark";
-      window.localStorage.setItem("gichanformant-theme", next);
+      window.localStorage.setItem(THEME_STORAGE_KEY, next);
       return next;
     });
   }, []);

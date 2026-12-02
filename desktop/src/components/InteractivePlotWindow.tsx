@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
 import type { ApplicationState } from "../../ipc/protocol";
 import { cacheMapSet } from "../cacheMap";
 import { sortVowels } from "../vowelSort";
@@ -37,12 +36,13 @@ import {
   type InteractiveRenderOverrides,
   usePlotRender,
 } from "./interactivePlot/usePlotRender";
+import { usePlotShortcuts } from "./interactivePlot/usePlotShortcuts";
+import { usePlotTheme } from "./interactivePlot/usePlotTheme";
 import { usePlotWindowSession } from "./interactivePlot/usePlotWindowSession";
 import { useRulerSession } from "./interactivePlot/useRulerSession";
 import type {
   DesignSettings,
   DrawObject,
-  DrawTool,
   LeftPanel,
   Ranges,
   RightPanel,
@@ -64,7 +64,8 @@ export function InteractivePlotWindow() {
   const [sigma, setSigma] = useState("2.0");
   const [showEllipse, setShowEllipse] = useState(true);
   const [design, setDesign] = useState<DesignSettings>(EMPTY_DESIGN);
-  const [navigating, setNavigating] = useState(false);
+  // The in-flight flag lives in navigatingRef; this state only re-renders on start/end.
+  const [, setNavigating] = useState(false);
   const [engineConnected, setEngineConnected] = useState(false);
   const [vowelAnalysisOpen, setVowelAnalysisOpen] = useState(false);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
@@ -96,35 +97,7 @@ export function InteractivePlotWindow() {
   const globalDesignByFileRef = useRef(new Map<string, DesignSettings>());
   const designInitializedRef = useRef(false);
 
-  useEffect(() => {
-    const applySharedTheme = () => {
-      const saved = window.localStorage.getItem("gichanformant-theme");
-      const theme = saved === "dark" || saved === "light"
-        ? saved
-        : window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-      document.documentElement.dataset.theme = theme;
-      document.documentElement.style.colorScheme = theme;
-    };
-    applySharedTheme();
-    window.addEventListener("storage", applySharedTheme);
-    window.addEventListener("focus", applySharedTheme);
-    let themeDisposed = false;
-    let unlistenTheme: (() => void) | undefined;
-    void listen<string>("gichan-theme", ({ payload }) => {
-      if (payload !== "light" && payload !== "dark") return;
-      document.documentElement.dataset.theme = payload;
-      document.documentElement.style.colorScheme = payload;
-    }).then((dispose) => {
-      if (themeDisposed) dispose();
-      else unlistenTheme = dispose;
-    });
-    return () => {
-      themeDisposed = true;
-      window.removeEventListener("storage", applySharedTheme);
-      window.removeEventListener("focus", applySharedTheme);
-      unlistenTheme?.();
-    };
-  }, []);
+  usePlotTheme();
 
   const analysis = state?.analysis;
   const allSources = state?.sources ?? [];
@@ -238,9 +211,6 @@ export function InteractivePlotWindow() {
     drawTool,
     drawColor,
     drawWidth,
-    drawLineStyle,
-    drawArrowMode,
-    drawArrowHead,
     drawRefColor,
     drawRefStyle,
     drawPolyBorderColor,
@@ -576,160 +546,43 @@ export function InteractivePlotWindow() {
     setMessage,
   });
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (shortcutHelpOpen) {
-        if (event.key === "?" || (event.shiftKey && event.key === "/")) {
-          event.preventDefault();
-          setShortcutHelpOpen(false);
-        }
-        return;
-      }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
-        const target = event.target as HTMLElement | null;
-        if (!target?.closest("input, textarea, select, [contenteditable='true']")) {
-          event.preventDefault();
-          void saveProject();
-        }
-        return;
-        }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "c") {
-        const target = event.target as HTMLElement | null;
-        if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
-        if (!selectedLayer) return;
-        event.preventDefault();
-        copySelectedLayerDesign();
-        return;
-      }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "v") {
-        const target = event.target as HTMLElement | null;
-        if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
-        if (!selectedLayer && selectedLayers.size === 0) return;
-        event.preventDefault();
-        pasteLayerDesign();
-        return;
-      }
-      if (tool === "draw" && (drawTool === "line" || drawTool === "area") && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
-        event.preventDefault();
-        setDrawingPoints((previous) => previous.slice(0, -1));
-        setMessage(drawTool === "area" ? "현재 영역의 마지막 점을 되돌렸습니다." : "현재 선의 마지막 점을 되돌렸습니다.");
-        return;
-      }
-      if (tool === "draw" && (drawTool === "line" || drawTool === "area") && event.key === "Escape") {
-        event.preventDefault();
-        if (drawingPoints.length > 0) {
-          setDrawingPoints([]);
-          setDrawHover(null);
-          setMessage(drawTool === "area" ? "영역 그리기를 취소했습니다." : "선 그리기를 취소했습니다.");
-        } else {
-          exitDrawMode();
-          setMessage("그리기 모드를 종료했습니다.");
-        }
-        return;
-      }
-      if (tool === "draw" && (event.key === "Enter" || event.key === "Return")) {
-        if (drawEditorOpen) return;
-        const keyTarget = event.target as HTMLElement | null;
-        if (keyTarget?.closest("textarea, select, [contenteditable='true']")) return;
-        event.preventDefault();
-        if (drawTool === "area") finishDrawPolygon(drawingPoints);
-        else if (drawTool === "line") finishDrawLine(drawingPoints);
-        return;
-      }
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
-      const target = event.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
-      if (event.key.toLowerCase() === "a") {
-        event.preventDefault();
-        setLeftPanel("analysis");
-        return;
-      }
-      if (event.key.toLowerCase() === "d") {
-        event.preventDefault();
-        setLeftPanel("global-design");
-        return;
-      }
-      if (event.key.toLowerCase() === "m") {
-        if (sources.filter((source) => !source.is_combined).length < 2) return;
-        event.preventDefault();
-        void openComparePlot();
-        return;
-      }
-      if (event.key === "?" || (event.shiftKey && event.key === "/")) {
-        const helpTarget = event.target as HTMLElement | null;
-        if (helpTarget?.closest("input, textarea, select, [contenteditable='true']")) return;
-        event.preventDefault();
-        setShortcutHelpOpen((previous) => !previous);
-        return;
-      }
-      if (event.key === "`" || event.code === "Backquote") {
-        event.preventDefault();
-        setLeftOpen((previous) => !previous);
-        setRightOpen((previous) => !previous);
-        return;
-      }
-      if (event.key.toLowerCase() === "r") {
-        event.preventDefault();
-        toggleRulerMode();
-        return;
-      }
-      if (event.key.toLowerCase() === "t") {
-        event.preventDefault();
-        toggleLabelMode();
-        return;
-      }
-      if (event.key.toLowerCase() === "p") {
-        event.preventDefault();
-        toggleDrawMode();
-        return;
-      }
-      if (event.key === "Escape" && tool === "ruler") {
-        event.preventDefault();
-        resetTransientRuler();
-        setRulerSettingsOpen(false);
-        return;
-      }
-      if (event.key === "Escape" && rulerSettingsOpen) {
-        event.preventDefault();
-        setRulerSettingsOpen(false);
-        return;
-      }
-      if (event.key === "Escape" && tool === "draw") {
-        event.preventDefault();
-        exitDrawMode();
-        return;
-      }
-      if (event.key === "Escape" && tool === "label") {
-        event.preventDefault();
-        setTool("select");
-        return;
-      }
-      if (event.key === "Escape" && (selectedLayer || selectedLayers.size > 0)) {
-        const escTarget = event.target as HTMLElement | null;
-        if (escTarget?.closest("input, textarea, select, [contenteditable='true']")) return;
-        event.preventDefault();
-        clearLayerSelection();
-        return;
-      }
-      if (tool === "draw" && ["1", "2", "3", "4", "5"].includes(event.key)) {
-        event.preventDefault();
-        const next = (event.key === "1" ? "line" : event.key === "2" ? "area" : event.key === "3" ? "text" : event.key === "4" ? "reference" : "legend") as DrawTool;
-        void activateDrawTool(next);
-        return;
-      }
-      if (event.key === "Home" || event.key === "End") {
-        event.preventDefault();
-        navigateByPosition(event.key === "Home" ? 0 : sources.length - 1);
-        return;
-      }
-      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-      if (!canNavigate || navigatingRef.current) return;
-      event.preventDefault();
-      navigateByPosition(currentSourcePosition + (event.key === "ArrowLeft" ? -1 : 1));
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [canNavigate, clearLayerSelection, copySelectedLayerDesign, currentSourcePosition, drawArrowHead, drawArrowMode, drawColor, drawEditorOpen, drawLineStyle, drawTool, drawWidth, drawingPoints, exitDrawMode, finishDrawLine, finishDrawPolygon, navigateByPosition, navigating, openComparePlot, pasteLayerDesign, resetTransientRuler, rulerSettingsOpen, saveProject, selectedLayer, selectedLayers, setRulerSettingsOpen, shortcutHelpOpen, sources, toggleDrawMode, toggleLabelMode, toggleRulerMode, tool]);
+  usePlotShortcuts({
+    shortcutHelpOpen,
+    setShortcutHelpOpen,
+    setLeftPanel,
+    setLeftOpen,
+    setRightOpen,
+    setMessage,
+    tool,
+    setTool,
+    toggleRulerMode,
+    toggleLabelMode,
+    toggleDrawMode,
+    rulerSettingsOpen,
+    setRulerSettingsOpen,
+    resetTransientRuler,
+    drawTool,
+    drawingPoints,
+    setDrawingPoints,
+    setDrawHover,
+    drawEditorOpen,
+    finishDrawLine,
+    finishDrawPolygon,
+    exitDrawMode,
+    activateDrawTool,
+    selectedLayer,
+    selectedLayers,
+    copySelectedLayerDesign,
+    pasteLayerDesign,
+    clearLayerSelection,
+    sources,
+    canNavigate,
+    navigatingRef,
+    currentSourcePosition,
+    navigateByPosition,
+    saveProject: () => void saveProject(),
+    openComparePlot: () => void openComparePlot(),
+  });
 
   const batchExport = useBatchExportSession({
     aliveRef,
